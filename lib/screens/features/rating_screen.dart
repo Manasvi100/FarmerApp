@@ -28,7 +28,7 @@ class _RatingScreenState extends State<RatingScreen> {
     final user = FirebaseAuth.instance.currentUser;
     final existing = await FirebaseFirestore.instance
         .collection('ratings')
-        .where('productId', isEqualTo: widget.product.id)
+        .where('productId', isEqualTo: widget.product['productId'])
         .where('userId', isEqualTo: user?.uid)
         .get();
 
@@ -54,12 +54,12 @@ class _RatingScreenState extends State<RatingScreen> {
       final user = FirebaseAuth.instance.currentUser;
       final productRef = FirebaseFirestore.instance
           .collection('products')
-          .doc(widget.product.id);
+          .doc(widget.product['productId']);
 
       // Save/update rating doc
       final existing = await FirebaseFirestore.instance
           .collection('ratings')
-          .where('productId', isEqualTo: widget.product.id)
+          .where('productId', isEqualTo: widget.product['productId'])
           .where('userId', isEqualTo: user?.uid)
           .get();
 
@@ -70,7 +70,7 @@ class _RatingScreenState extends State<RatingScreen> {
         });
       } else {
         await FirebaseFirestore.instance.collection('ratings').add({
-          'productId': widget.product.id,
+          'productId': widget.product['productId'],
           'userId': user!.uid,
           'rating': _selectedRating,
           'createdAt': Timestamp.now(),
@@ -80,7 +80,7 @@ class _RatingScreenState extends State<RatingScreen> {
       // Recalculate average rating
       final allRatings = await FirebaseFirestore.instance
           .collection('ratings')
-          .where('productId', isEqualTo: widget.product.id)
+          .where('productId', isEqualTo: widget.product['productId'])
           .get();
 
       if (allRatings.docs.isNotEmpty) {
@@ -164,7 +164,7 @@ class _RatingScreenState extends State<RatingScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    widget.product['name'] ?? '',
+                    widget.product['productName'] ?? '',
                     style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
@@ -174,11 +174,12 @@ class _RatingScreenState extends State<RatingScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '₹${widget.product['price']} • ${widget.product['location']}',
+                    '₹${widget.product['productPrice']}',
                     style: const TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textLight,
-                        fontFamily: 'Poppins'),
+                      fontSize: 14,
+                      color: AppTheme.textLight,
+                      fontFamily: 'Poppins',
+                    ),
                   ),
                 ],
               ),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../app_theme.dart';
+import '../chat_screen.dart';
+import 'rating_screen.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String role; // 'farmer' or 'customer'
@@ -188,6 +190,96 @@ class _OrderCard extends StatelessWidget {
     }
   }
 
+  Future<void> _openOrderChat(BuildContext context) async {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null || currentUserId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text(
+                'Unable to determine your user account. Please sign in again.')),
+      );
+      return;
+    }
+
+    final farmerId =
+        order['farmerId'] as String? ?? order['sellerId'] as String? ?? '';
+    final customerId = role == 'customer'
+        ? currentUserId
+        : order['buyerId'] as String? ?? order['customerId'] as String? ?? '';
+
+    if (farmerId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Unable to find the farmer for this order.')),
+      );
+      return;
+    }
+    if (customerId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Unable to find the customer for this order.')),
+      );
+      return;
+    }
+
+    final orderId = order.id;
+    if (orderId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid order selected for chat.')),
+      );
+      return;
+    }
+
+    final chatId = ChatScreen.buildChatId(orderId, farmerId, customerId);
+    debugPrint('Opening order chat: $chatId');
+
+    final chatRef = FirebaseFirestore.instance.collection('chats').doc(chatId);
+    final snapshot = await chatRef.get();
+    if (!snapshot.exists) {
+      await chatRef.set({
+        'participants': [farmerId, customerId],
+        'orderId': orderId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    var peerId = role == 'customer' ? farmerId : customerId;
+    var peerName = role == 'customer' ? 'Farmer' : 'Customer';
+
+    if (peerId.isNotEmpty) {
+      try {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(peerId)
+            .get();
+        final data = userDoc.data();
+        if (data != null) {
+          peerName = data['name'] as String? ??
+              (data['email'] as String?)?.split('@')[0] ??
+              peerName;
+        }
+      } catch (e) {
+        debugPrint('Failed to load peer name for $peerId: $e');
+      }
+    }
+
+    if (!context.mounted) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          chatId: chatId,
+          orderId: orderId,
+          farmerId: farmerId,
+          customerId: customerId,
+          peerId: peerId,
+          peerName: peerName,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = order['status'] ?? 'pending';
@@ -287,6 +379,26 @@ class _OrderCard extends StatelessWidget {
                     icon: Icons.calendar_today_outlined,
                     label: 'Date',
                     value: dateStr),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openOrderChat(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primary,
+                      side: const BorderSide(color: AppTheme.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: Text(
+                      role == 'customer'
+                          ? 'Chat with Farmer'
+                          : 'Chat with Customer',
+                      style: const TextStyle(
+                          fontFamily: 'Poppins', fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
 
                 // Action Buttons for Farmer (only on pending orders)
                 if (role == 'farmer' && status == 'pending') ...[
@@ -345,6 +457,38 @@ class _OrderCard extends StatelessWidget {
                           style: TextStyle(
                               fontFamily: 'Poppins',
                               fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+
+                // Customer can rate confirmed orders
+                if (role == 'customer' && status == 'confirmed') ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RatingScreen(
+                              product: order,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.star_rounded, color: Colors.white),
+                      label: const Text(
+                        'Rate Product',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.amber,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
                     ),
                   ),
                 ],
